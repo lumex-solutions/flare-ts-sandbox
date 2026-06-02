@@ -1,0 +1,40 @@
+{
+  // Flare Sandbox
+  // A standalone Cloudflare Worker. Its HTTP surface (/api/*) is
+  // a real Flare HttpArc app (the dogfood); everything else is served as static
+  // assets from ./public. Separate deploy target from the docs site.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flare-sandbox",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application",
+    // ASSETS binding lets the worker fetch static files (used to serve "/" with an
+    // absolute og:image rewritten in).
+    "binding": "ASSETS",
+    // /api/* hits the Flare worker; "/" goes to the worker so it can rewrite the
+    // link-preview meta to absolute URLs (it fetches /index.html via the ASSETS
+    // binding, which stays statically served). Every other path (app.js, og.png,
+    // css, /index.html, …) serves the static asset directly.
+    "run_worker_first": ["/api/*", "/"]
+  },
+  // The Dynamic Worker Loader binding (env.LOADER)
+  "worker_loaders": [{ "binding": "LOADER" }],
+  // BundleStore owns the KV filesystem for @flare-ts dependency pre-warming.
+  // SQLite-backed because @cloudflare/worker-bundler's DurableObjectKVFileSystem
+  // uses the synchronous storage.kv API (only available on SQLite-backed DOs).
+  "durable_objects": {
+    "bindings": [{ "name": "BUNDLE_STORE", "class_name": "BundleStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BundleStore"] }],
+  // Per-client rate limits (keyed by IP in the route handlers). Building bundles
+  // and spinning fresh isolates is the abuse vector, so both API endpoints are
+  // capped. period is in seconds (must be 10 or 60).
+  "ratelimits": [
+    { "name": "BUILD_LIMITER", "namespace_id": "1001", "simple": { "limit": 40, "period": 60 } },
+    { "name": "RUN_LIMITER", "namespace_id": "1002", "simple": { "limit": 80, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flare Sandbox — run a Flare app in your browser</title>
+    <meta name="description" content="Write a single-file Flare app and run it live on Cloudflare — no install." />
+    <link rel="icon" href="/flare-mark.svg" />
+
+    <!-- Link-sharing preview. The "/og.png" below is rewritten to an absolute URL
+         at the edge when "/" is served by the worker (see servePage in server.ts),
+         so previews work on every platform without a hardcoded domain. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Flare Sandbox" />
+    <meta property="og:description" content="Write a single-file Flare app and run it live on Cloudflare — no install." />
+    <meta property="og:image" content="/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Flare Sandbox" />
+    <meta name="twitter:description" content="Write a single-file Flare app and run it live on Cloudflare — no install." />
+    <meta name="twitter:image" content="/og.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/sandbox.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <img src="/flare-logo.png" alt="Flare" class="brand-logo" />
+        <div class="brand-text">
+          <h1>Sandbox</h1>
+          <p>Write a single-file Flare app and run it live on Cloudflare — no install.</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="status" class="status status--idle">
+          <span class="status-dot"></span><span class="status-label">Idle</span>
+        </span>
+        <nav class="site-nav">
+          <a href="https://flare-ts.dev" target="_blank" rel="noreferrer">Docs</a>
+          <a href="https://github.com/lumex-solutions/flare-ts" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://discord.gg/BpfrzKhhsV" target="_blank" rel="noreferrer">Discord</a>
+        </nav>
+        <button id="theme-toggle" class="icon-btn" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Editor -->
+      <section class="pane editor-pane">
+        <div class="pane-head">
+          <div class="file-tabs" role="tablist">
+            <button class="file-tab file-tab--active" data-file="app" role="tab"><span class="file-dot"></span>app.ts</button>
+            <button class="file-tab" data-file="sink" role="tab">sandbox-sink.ts<span class="file-lock" title="read-only — injected by the sandbox">🔒</span></button>
+          </div>
+          <div class="pane-head-actions">
+            <button id="format" class="mini-btn" title="Format (Shift+Alt+F)">Format</button>
+            <button id="examples-btn" class="mini-btn mini-btn--accent">⊞ Examples</button>
+          </div>
+        </div>
+        <div id="editor"></div>
+      </section>
+
+      <!-- Draggable divider -->
+      <div id="gutter" class="gutter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize editor"></div>
+
+      <!-- Request / Response / Logs -->
+      <section class="pane io-pane">
+        <form id="request-bar" class="request-bar">
+          <select id="method" aria-label="HTTP method">
+            <option>GET</option><option>POST</option><option>PUT</option>
+            <option>PATCH</option><option>DELETE</option>
+          </select>
+          <input id="path" aria-label="Request path" value="/" spellcheck="false" />
+          <button id="send" type="submit" class="primary">Send ▸</button>
+        </form>
+
+        <div id="presets" class="presets" hidden></div>
+
+        <details id="request-extras" class="request-extras">
+          <summary>headers &amp; body</summary>
+          <label class="field-label">Headers <span>(one per line, <code>Key: Value</code>)</span></label>
+          <textarea id="headers" spellcheck="false" rows="2" placeholder="content-type: application/json"></textarea>
+          <label class="field-label">Body</label>
+          <textarea id="reqbody" spellcheck="false" rows="3" placeholder='{ "hello": "world" }'></textarea>
+        </details>
+
+        <nav class="tabs">
+          <button class="tab tab--active" data-tab="response">Response</button>
+          <button class="tab" data-tab="graph">Graph</button>
+          <button class="tab" data-tab="logs">Logs <span id="log-count" class="badge" hidden>0</span></button>
+        </nav>
+
+        <div class="tab-body">
+          <div id="tab-response" class="tab-panel tab-panel--active">
+            <div id="response-empty" class="empty">
+              <p>Send a request to see the response, timing, and logs.</p>
+            </div>
+            <div id="response-view" hidden></div>
+          </div>
+          <div id="tab-graph" class="tab-panel">
+            <div id="graph-empty" class="empty"><p>The compiled graph from <code>FlareHost.build()</code> appears here after a successful build.</p></div>
+            <div id="graph-view" class="graph" hidden></div>
+          </div>
+          <div id="tab-logs" class="tab-panel">
+            <div id="logs-view" class="logs"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="sb-state" class="sb-state">idle</span>
+      <span id="ticker" class="sb-ticker"></span>
+      <span class="sb-spacer"></span>
+      <span id="sb-timing" class="sb-timing"></span>
+    </footer>
+
+    <!-- Examples gallery -->
+    <div id="gallery" class="modal" hidden>
+      <div class="modal-backdrop" data-close></div>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Examples">
+        <div class="modal-head">
+          <h2>Examples</h2>
+          <button id="gallery-close" class="icon-btn" aria-label="Close" data-close>✕</button>
+        </div>
+        <p class="modal-sub">Pick a starting point. Each one is a real, single-file Flare app.</p>
+        <div id="gallery-grid" class="gallery-grid"></div>
+      </div>
+    </div>
+
+    <!-- Monaco from CDN; esbuild-wasm bundling happens server-side in the Worker. -->
+    <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
